@@ -1,0 +1,6 @@
+node_modules/
+.env.local
+.env
+data/state.json
+
+.env.deploy.local
