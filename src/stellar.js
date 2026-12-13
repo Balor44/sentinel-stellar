@@ -41,11 +41,42 @@ export const setAgentMasterWeight = (agentPublic, ownerKp, weight) =>
 // Approval settlement: agent payment + owner-sourced manageData attestation in
 // one transaction, so the owner co-signature is cryptographically required and
 // verifiable on-chain (Stellar rejects unused extra signatures: tx_bad_auth_extra).
-export const payWithOwnerApproval = (agentKp, ownerKp, destination, amount, paymentId) =>
+export const payWithOwnerApproval = (agentKp, ownerKp, destination, amount, paymentId, label = "approved") =>
   submit(agentKp, (b) => b
     .addOperation(Operation.payment({ destination, asset: Asset.native(), amount: String(amount) }))
     .addOperation(Operation.manageData({ source: ownerKp.publicKey(), name: "sentinel-approval", value: paymentId }))
-    .addMemo(Memo.text("sentinel:approved")), [ownerKp]);
+    .addMemo(Memo.text(`sentinel:${label}`.slice(0, 28))), [ownerKp]);
+
+// Anchor a non-settling decision (blocked / held) on-chain as a manageData
+// entry on the owner account, so it survives cold starts (see history.js).
+export const recordDecision = (ownerKp, name, value) =>
+  submit(ownerKp, (b) => b.addOperation(Operation.manageData({ name, value })));
+
+async function horizonJson(path) {
+  const r = await fetch(`${HORIZON}${path}`);
+  if (r.status === 404) return null;
+  if (!r.ok) throw new Error(`horizon ${path.split("?")[0]} ${r.status}`);
+  return r.json();
+}
+export const fetchAccount = (publicKey) => horizonJson(`/accounts/${publicKey}`);
+// Everything needed to reconstruct durable state for the fleet.
+export async function fetchHistory(agentPublic, ownerPublic) {
+  // Owner operations too: approval attestations + decision anchors are
+  // owner-sourced manageData, invisible in the agent account's op list.
+  const [agentOps, ownerOps, txs, agent, owner] = await Promise.all([
+    horizonJson(`/accounts/${agentPublic}/operations?order=desc&limit=200&include_failed=false`),
+    horizonJson(`/accounts/${ownerPublic}/operations?order=desc&limit=200&include_failed=false`),
+    horizonJson(`/accounts/${agentPublic}/transactions?order=desc&limit=200&include_failed=false`),
+    fetchAccount(agentPublic),
+    fetchAccount(ownerPublic),
+  ]);
+  return {
+    operations: [...(agentOps?._embedded?.records ?? []), ...(ownerOps?._embedded?.records ?? [])],
+    transactions: txs?._embedded?.records ?? [],
+    agentAccount: agent,
+    ownerData: owner?.data ?? {},
+  };
+}
 
 export async function accountInfo(publicKey) {
   const { data } = await loadAccount(publicKey);

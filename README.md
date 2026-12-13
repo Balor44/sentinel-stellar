@@ -63,9 +63,10 @@ Owner ──kill switch──▶ setOptions masterWeight=0 (weight-2 signer, hig
 - `src/policy.js` — policy engine (stroop-exact BigInt amounts), ported from Sentinel
 - `src/stellar.js` — `@stellar/stellar-sdk` tx building/signing, Horizon via fetch
 - `src/audit.js` — SHA-256 hash-chained audit log + verification
+- `src/history.js` — durable-state reconstruction from Horizon (pure, unit-tested)
 - `src/server.js` — API + dashboard (zero-framework Node http)
 - `public/index.html` — judge-friendly dashboard, one-click demo steps
-- `test/` — 8 unit tests (policy + audit tamper detection)
+- `test/` — 12 unit tests (policy, audit tamper detection, history reconstruction)
 
 **Policy:** per-tx limit 5 XLM · daily cap 20 XLM · approval > 2 XLM · allowlist = vendor.
 
@@ -75,21 +76,54 @@ Owner ──kill switch──▶ setOptions masterWeight=0 (weight-2 signer, hig
 npm install
 npm run setup   # generates testnet accounts, friendbot-funds, configures multisig
 npm start       # http://localhost:4021
-npm test        # 8/8
+npm test        # 12/12
 npm run demo    # full end-to-end flow against the running server
 ```
 
 Secrets are generated locally into `.env.local` (gitignored, testnet only).
 
-## Deploy (zero-config)
+## Persistent state (production deployment)
+
+The live deployment is **persistent across cold starts and redeploys** —
+same agent address, payment history, audit log, pending approvals and
+kill-switch state — with **no database or KV store**. Stellar testnet
+itself is the durable store:
+
+1. **Fleet identity** — a fixed testnet fleet (owner / agent / vendor /
+   rogue) is seeded as Vercel environment variables (`OWNER_SECRET`,
+   `AGENT_SECRET`, `VENDOR_SECRET`, `ROGUE_SECRET` as Sensitive vars, plus
+   `*_PUBLIC`). Every instance derives the same accounts. The server
+   self-heals the fleet on boot (friendbot-funds missing accounts,
+   configures the multisig if absent).
+2. **Settled history** — reconstructed from Horizon: payment operations on
+   the agent account, labels from tx memos (`sentinel:<label>`), owner
+   approvals from the `sentinel-approval` manageData attestation.
+3. **Blocked / held decisions** — these never settle, so each is anchored
+   on-chain as a `manageData` entry on the owner account
+   (`snt-<paymentId>`), making blocked attempts, the hash-chained audit
+   log and **pending approvals** survive cold starts too.
+4. **Kill switch** — read from the agent master-key weight on-chain;
+   daily-cap spend is recomputed from reconstructed settled payments.
+   State is refreshed from Horizon before every decision, so concurrent
+   serverless instances converge on on-chain truth.
+
+Persistent agent:
+[`GDCXV3QW…ZIDLM`](https://stellar.expert/explorer/testnet/account/GDCXV3QWUCVVAZ3RLRK3RT3VSYOIOGSWVXK6B7MAPGEZ5DDVT75ZIDLM)
+· multisig setup tx
+[`7245fbf1…`](https://stellar.expert/explorer/testnet/tx/7245fbf13693ccadc9509299fb204a1a191973664ddd21c751e39c6bb9ac3672).
+Verified 2026-12-13: process restart and redeployment reconstruct the
+identical fleet, history and audit chain (`auditValid: true`); a held
+3 XLM approval and an active kill switch both survived restarts.
+
+## Deploy (zero-config fallback)
 
 Import this repo into Vercel (or any Node host) and deploy — **no environment
 variables needed**. With no secrets configured, the server self-bootstraps:
 it generates ephemeral Stellar **testnet** accounts, funds them via
 friendbot, and configures the multisig on first request. A cold start
-creates a fresh demo fleet; on-chain transactions are the durable record.
-Optionally set `OWNER_SECRET` / `AGENT_SECRET` / `VENDOR_SECRET` /
-`ROGUE_SECRET` (testnet keys from `npm run setup`) to pin fixed accounts.
+creates a fresh demo fleet. Set the eight `*_SECRET` / `*_PUBLIC` env vars
+above (testnet keys from `npm run setup`) to pin a persistent fleet
+instead, as the production deployment does.
 
 ## Honest limitations
 
@@ -106,8 +140,13 @@ Optionally set `OWNER_SECRET` / `AGENT_SECRET` / `VENDOR_SECRET` /
 - **Kill switch IS network-enforced** — master weight 0 means the agent key
   cannot sign, verified with a direct bypass attempt (`tx_bad_auth`).
 - Testnet XLM amounts stand in for stablecoin value; mainnet = USDC trustline
-  + same policy engine. Single-process state file; production Sentinel uses
-  Supabase with RLS.
+  + same policy engine. Production Sentinel uses Supabase with RLS.
+- **Persistence bounds:** reconstruction reads the latest 200 agent + 200
+  owner operations from Horizon; each anchored blocked/held decision adds a
+  manageData entry (0.5 XLM testnet reserve on the owner account). Horizon
+  indexing lag (seconds) is bridged by merging in-instance records. Fine
+  for a testnet demo fleet; a production deployment would use a database
+  with the chain as settlement/audit anchor.
 
 ## Roadmap
 

@@ -4,3 +4,6 @@ node_modules/
 data/state.json
 
 .env.deploy.local
+.env.*
+!.env.example
+*.mp4

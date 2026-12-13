@@ -1,32 +1,54 @@
 import { readFileSync, writeFileSync, existsSync } from "node:fs";
 import { Keypair } from "@stellar/stellar-sdk/minimal";
-// Serverless filesystems are read-only except /tmp.
+// Serverless filesystems are read-only except /tmp. The state file is only a
+// local-dev cache: durable state is env-seeded fleet keys + Horizon history
+// reconstruction (src/history.js).
 const FILE = process.env.VERCEL ? "/tmp/sentinel-stellar-state.json" : new URL("../data/state.json", import.meta.url);
 const ENV = new URL("../.env.local", import.meta.url);
 const ROLES = ["OWNER", "AGENT", "VENDOR", "ROGUE"];
+
 export function loadSecrets() {
-  // Deployed (e.g. Vercel): secrets come from environment variables.
+  // Deployed (e.g. Vercel): fleet secrets come from environment variables.
+  // This pins the SAME agent/owner/vendor/rogue accounts across cold starts
+  // and deployments - the persistent-fleet mode.
   if (process.env.OWNER_SECRET && process.env.AGENT_SECRET) {
-    return Object.fromEntries(ROLES.map((r) => [r + "_SECRET", process.env[r + "_SECRET"]]));
+    return {
+      ...Object.fromEntries(ROLES.map((r) => [r + "_SECRET", process.env[r + "_SECRET"]])),
+      ...Object.fromEntries(ROLES.map((r) => [r + "_PUBLIC", process.env[r + "_PUBLIC"]])),
+      source: "env",
+    };
   }
-  if (!existsSync(ENV)) return null; // no env/file secrets → server self-bootstraps ephemeral testnet accounts
+  if (!existsSync(ENV)) return null; // no secrets -> server self-bootstraps ephemeral testnet accounts
   const env = {};
   for (const line of readFileSync(ENV, "utf8").split("\n")) {
     const m = line.match(/^([A-Z_]+)=(.+)$/); if (m) env[m[1]] = m[2].trim();
   }
-  return env;
+  return { ...env, source: "env-file" };
 }
+
+export const publicOf = (secrets, role) =>
+  secrets?.[role + "_PUBLIC"] ?? (secrets?.[role + "_SECRET"] ? Keypair.fromSecret(secrets[role + "_SECRET"]).publicKey() : null);
+
 export function loadState(secrets) {
+  const pub = (r) => publicOf(secrets, r);
+  // Env-seeded fleet: always derive from the seeded keys. Never let a stale
+  // state file (e.g. /tmp from a previous ephemeral fleet) override them.
+  if (secrets?.source === "env" && pub("AGENT")) return fleetState(pub, true);
   if (existsSync(FILE)) {
-    try { return JSON.parse(readFileSync(FILE, "utf8")); } catch { /* fall through */ }
+    try {
+      const cached = JSON.parse(readFileSync(FILE, "utf8"));
+      if (!pub("AGENT") || cached.accounts?.agent?.publicKey === pub("AGENT")) return cached;
+    } catch { /* fall through */ }
   }
-  // Serverless / fresh deploy: derive public state from env public keys.
-  // State is in-memory per instance; on-chain txs are the durable record.
-  const pub = (r) => process.env[r + "_PUBLIC"] ?? (secrets?.[r + "_SECRET"] ? Keypair.fromSecret(secrets[r + "_SECRET"]).publicKey() : null);
-  if (!pub("AGENT")) throw new Error("Missing data/state.json and *_PUBLIC env vars — run: npm run setup");
+  if (!pub("AGENT")) throw new Error("Missing data/state.json and *_PUBLIC env vars - run: npm run setup");
+  return fleetState(pub, false);
+}
+
+function fleetState(pub, persistent) {
   const acct = (r) => ({ publicKey: pub(r), explorer: `https://stellar.expert/explorer/testnet/account/${pub(r)}` });
   return {
     network: "stellar-testnet",
+    persistent,
     accounts: { owner: acct("OWNER"), agent: acct("AGENT"), vendor: acct("VENDOR"), rogue: acct("ROGUE") },
     policy: { perTxLimit: 5, dailyCap: 20, approvalThreshold: 2, allowlist: [pub("VENDOR")] },
     frozen: false, payments: [], audit: [],
