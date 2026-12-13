@@ -1,1 +1,19 @@
-{"dependencies":{"@stellar/stellar-sdk":"^13.3.0"},"description":"Agents got wallets. Who sets the limits? Policy controls for AI agents paying on Stellar.","engines":{"node":">=20"},"license":"MIT","name":"sentinel-for-stellar","scripts":{"demo":"node scripts/demo.js","setup":"node scripts/setup.js","start":"node src/server.js","test":"node --test"},"type":"module","version":"1.0.0"}
+{
+  "dependencies": {
+    "@stellar/stellar-sdk": "^13.3.0"
+  },
+  "description": "Agents got wallets. Who sets the limits? Policy controls for AI agents paying on Stellar.",
+  "engines": {
+    "node": "24.x"
+  },
+  "license": "MIT",
+  "name": "sentinel-for-stellar",
+  "scripts": {
+    "demo": "node scripts/demo.js",
+    "setup": "node scripts/setup.js",
+    "start": "node src/server.js",
+    "test": "node --test"
+  },
+  "type": "module",
+  "version": "1.0.0"
+}
