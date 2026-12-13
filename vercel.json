@@ -1,1 +1,0 @@
-{"functions":{"api/*.mjs":{"runtime":"nodejs24.x","maxDuration":60},"api/*.js":{"runtime":"nodejs24.x"},"api/*.cjs":{"runtime":"nodejs24.x"}}}
