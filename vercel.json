@@ -1,1 +1,1 @@
-{"functions": {"api/index.mjs": {"maxDuration": 60}}, "rewrites": [{"destination": "/api/index", "source": "/(.*)"}]}
+{"functions":{"api/[...slug].mjs":{"maxDuration":60}}}
