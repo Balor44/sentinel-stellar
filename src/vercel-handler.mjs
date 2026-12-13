@@ -3,7 +3,7 @@
 let cached = null;
 async function handle(request) {
   const url = new URL(request.url);
-  if (url.pathname === "/api/health") return Response.json({ ok: true, runtime: process.version, vercel: Boolean(process.env.VERCEL), persistent: Boolean(process.env.OWNER_SECRET && process.env.AGENT_SECRET) });
+  if (url.pathname === "/api/health") return Response.json({ ok: true, runtime: process.version, vercel: Boolean(process.env.VERCEL), persistent: Boolean(process.env.OWNER_SECRET && process.env.AGENT_SECRET), version: 2 });
   try {
     cached ??= (await import("./server.js")).handler;
     const payload = request.method === "GET" || request.method === "HEAD" ? "" : await request.text();
