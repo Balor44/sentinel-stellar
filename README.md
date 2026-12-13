@@ -10,6 +10,9 @@ approval, and an on-chain kill switch — so an agent can spend autonomously
 Built for **Stellar Hacks: Full Orbit** (DoraHacks). Standalone port of
 [Sentinel](https://sentinel-virid-seven.vercel.app)'s policy engine to Stellar.
 
+**Live demo:** https://sentinel-stellar.vercel.app ·
+**Repo:** https://github.com/Balor44/sentinel-stellar
+
 ## Demo (60 seconds)
 
 1. **Agent buys weather API — 0.10 XLM** ✅ `GET /api/weather` returns

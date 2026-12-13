@@ -1,4 +1,4 @@
-import { Account, Keypair, Networks, Operation, TransactionBuilder, Asset, Memo, BASE_FEE } from "@stellar/stellar-sdk";
+import { Account, Keypair, Networks, Operation, TransactionBuilder, Asset, Memo, BASE_FEE } from "@stellar/stellar-sdk/minimal";
 // Horizon transport via native fetch (SDK used for tx building/signing).
 const HORIZON = "https://horizon-testnet.stellar.org";
 export const explorerTx = (h) => `https://stellar.expert/explorer/testnet/tx/${h}`;

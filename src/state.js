@@ -1,6 +1,7 @@
 import { readFileSync, writeFileSync, existsSync } from "node:fs";
-import { Keypair } from "@stellar/stellar-sdk";
-const FILE = new URL("../data/state.json", import.meta.url);
+import { Keypair } from "@stellar/stellar-sdk/minimal";
+// Serverless filesystems are read-only except /tmp.
+const FILE = process.env.VERCEL ? "/tmp/sentinel-stellar-state.json" : new URL("../data/state.json", import.meta.url);
 const ENV = new URL("../.env.local", import.meta.url);
 const ROLES = ["OWNER", "AGENT", "VENDOR", "ROGUE"];
 export function loadSecrets() {

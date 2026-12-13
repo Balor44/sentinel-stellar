@@ -1,5 +1,5 @@
 import { createServer } from "node:http";
-import { readFileSync } from "node:fs";
+import { INDEX_HTML } from "./ui.js";
 import { Keypair, payXlm, payWithOwnerApproval, setAgentMasterWeight, accountInfo, explorerTx, friendbot, configureMultisig } from "./stellar.js";
 import { evaluatePayment } from "./policy.js";
 import { appendAudit, verifyChain } from "./audit.js";
@@ -50,14 +50,21 @@ async function attemptPayment({ amount, recipient, label }) {
 }
 
 const json = (res, code, obj) => { res.writeHead(code, { "content-type": "application/json" }); res.end(JSON.stringify(obj)); };
-const body = (req) => new Promise((r) => { let d = ""; req.on("data", (c) => d += c); req.on("end", () => r(d ? JSON.parse(d) : {})); });
+const body = (req) => new Promise((resolve, reject) => {
+  if (req.body && typeof req.body === "object") return resolve(req.body); // Vercel may pre-parse
+  let d = ""; req.on("data", (c) => d += c);
+  req.on("end", () => { try { resolve(d ? JSON.parse(d) : {}); } catch (e) { reject(e); } });
+  req.on("error", reject);
+});
 
 export const handler = async (req, res) => {
   try {
+    const url = new URL(req.url ?? "/", "http://localhost");
+    // UI + health must never block on (or fail with) testnet bootstrap:
+    // friendbot + multisig on cold start can exceed serverless limits.
+    if (url.pathname === "/" || url.pathname === "/index.html") { res.writeHead(200, { "content-type": "text/html; charset=utf-8" }); return res.end(INDEX_HTML); }
+    if (url.pathname === "/api/health") return json(res, 200, { ok: true, initialized: Boolean(state) });
     await ensureInit();
-    const url = new URL(req.url, "http://localhost");
-    if (url.pathname === "/" ) { res.writeHead(200, { "content-type": "text/html" }); return res.end(readFileSync(new URL("../public/index.html", import.meta.url))); }
-    if (url.pathname === "/logo.jpg") { res.writeHead(200, { "content-type": "image/jpeg" }); return res.end(readFileSync(new URL("../public/logo.jpg", import.meta.url))); }
     if (url.pathname === "/api/state") {
       const info = await accountInfo(state.accounts.agent.publicKey).catch(() => null);
       return json(res, 200, { ...state, spentToday: spentToday(state), agentInfo: info, auditValid: verifyChain(state.audit) });
