@@ -8,7 +8,7 @@ async function handle(request) {
     cached ??= (await import("./server.js")).handler;
     const payload = request.method === "GET" || request.method === "HEAD" ? "" : await request.text();
     return await new Promise((resolve) => {
-      const req = { url: url.pathname + url.search, method: request.method,
+      const req = { url: url.pathname + url.search, method: request.method, headers: Object.fromEntries(request.headers.entries()),
         on: (e, cb) => { if (e === "data" && payload) cb(payload); if (e === "end") cb(); } };
       const res = { headersSent: false,
         writeHead(code, headers) { this.code = code; this.headers = headers; this.headersSent = true; },

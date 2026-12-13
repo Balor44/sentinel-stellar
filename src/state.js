@@ -5,7 +5,18 @@ import { Keypair } from "@stellar/stellar-sdk/minimal";
 // reconstruction (src/history.js).
 const FILE = process.env.VERCEL ? "/tmp/sentinel-stellar-state.json" : new URL("../data/state.json", import.meta.url);
 const ENV = new URL("../.env.local", import.meta.url);
-const ROLES = ["OWNER", "AGENT", "VENDOR", "ROGUE"];
+const ROLES = ["OWNER", "AGENT", "VENDOR", "ROGUE", "RESEARCH", "TRADING"];
+// Multi-agent fleet: three real testnet accounts, per-agent policies.
+// ops = original persistent agent; research/trading seeded via
+// RESEARCH_SECRET/TRADING_SECRET env (Vercel sensitive) or ephemeral locally.
+export const AGENT_DEFS = [
+  { id: "ops", name: "Ops Agent", role: "Payments & API purchases", secretEnv: "AGENT_SECRET", publicEnv: "AGENT_PUBLIC",
+    defaultPolicy: { perTxLimit: 5, dailyCap: 20, approvalThreshold: 2 } },
+  { id: "research", name: "Research Agent", role: "Data & API micro-payments", secretEnv: "RESEARCH_SECRET", publicEnv: "RESEARCH_PUBLIC",
+    defaultPolicy: { perTxLimit: 1, dailyCap: 5, approvalThreshold: 0.5 } },
+  { id: "trading", name: "Trading Agent", role: "Higher-value settlements", secretEnv: "TRADING_SECRET", publicEnv: "TRADING_PUBLIC",
+    defaultPolicy: { perTxLimit: 10, dailyCap: 50, approvalThreshold: 5 } },
+];
 
 export function loadSecrets() {
   // Deployed (e.g. Vercel): fleet secrets come from environment variables.

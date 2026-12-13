@@ -83,3 +83,32 @@ export async function accountInfo(publicKey) {
   return { balance: data.balances.find((b) => b.asset_type === "native")?.balance, signers: data.signers, thresholds: data.thresholds };
 }
 export { Keypair };
+
+// History for an additional fleet agent (owner anchors come from the primary
+// fetchHistory call; this returns just this agent's ops/txs/account).
+export async function fetchAgentHistory(agentPublic) {
+  const [ops, txs, agent] = await Promise.all([
+    horizonJson(`/accounts/${agentPublic}/operations?order=desc&limit=200&include_failed=false`),
+    horizonJson(`/accounts/${agentPublic}/transactions?order=desc&limit=200&include_failed=false`),
+    fetchAccount(agentPublic),
+  ]);
+  return { operations: ops?._embedded?.records ?? [], transactions: txs?._embedded?.records ?? [], agentAccount: agent };
+}
+
+// Treasury view of one account: native balance, reserves (subentries),
+// trustlines/other balances, signers/thresholds.
+export async function treasuryInfo(publicKey) {
+  const data = await fetchAccount(publicKey).catch(() => null);
+  if (!data) return null;
+  const native = data.balances.find((b) => b.asset_type === "native");
+  return {
+    publicKey,
+    balance: native?.balance ?? "0",
+    subentryCount: data.subentry_count ?? 0,
+    // Stellar base reserve 0.5 XLM per subentry + 0.5 base (testnet params)
+    reserveXlm: (0.5 * (2 + (data.subentry_count ?? 0))).toFixed(1),
+    otherBalances: data.balances.filter((b) => b.asset_type !== "native")
+      .map((b) => ({ asset: b.asset_code, issuer: b.asset_issuer, balance: b.balance })),
+    signers: data.signers, thresholds: data.thresholds,
+  };
+}

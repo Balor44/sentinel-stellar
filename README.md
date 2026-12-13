@@ -60,15 +60,22 @@ Agent ──402 terms──▶ Sentinel policy engine ──▶ Stellar testnet 
 Owner ──kill switch──▶ setOptions masterWeight=0 (weight-2 signer, high threshold)
 ```
 
-- `src/policy.js` — policy engine (stroop-exact BigInt amounts), ported from Sentinel
+- `src/policy.js` — policy engine (stroop-exact BigInt amounts) + anomaly/velocity detection, ported from Sentinel
+- `src/x402.js` — x402 v2 exact payments in Circle testnet USDC (classic settlement + facilitator client)
+- `sdk/` — zero-dependency JS Agent SDK · `mcp/` — MCP server (7 tools)
 - `src/stellar.js` — `@stellar/stellar-sdk` tx building/signing, Horizon via fetch
 - `src/audit.js` — SHA-256 hash-chained audit log + verification
 - `src/history.js` — durable-state reconstruction from Horizon (pure, unit-tested)
 - `src/server.js` — API + dashboard (zero-framework Node http)
-- `public/index.html` — judge-friendly dashboard, one-click demo steps
-- `test/` — 12 unit tests (policy, audit tamper detection, history reconstruction)
+- `public/index.html` — organized multi-view app (Overview, Agents, Policies, Transactions, Approvals, Audit Ledger, Treasury, Alerts, Developers, Settings), guided demo checklist
+- `test/` — 50 unit tests (policy, anomaly, audit tamper detection, history reconstruction, x402, SDK/MCP)
 
-**Policy:** per-tx limit 5 XLM · daily cap 20 XLM · approval > 2 XLM · allowlist = vendor.
+**Policies (per agent, editable in UI, anchored on-chain):**
+Ops 5/20/>2 XLM · Research 1/5/>0.5 XLM · Trading 10/50/>5 XLM
+(per-tx / daily cap / approval threshold) · allowlist = vendor.
+Anomaly rules: >5× average settled or ≥5 settled/10 min escalates to owner
+approval; new-recipient alerts. Approvals can be approved (co-sign) or
+rejected (anchored on-chain).
 
 ## Run it
 
@@ -76,11 +83,41 @@ Owner ──kill switch──▶ setOptions masterWeight=0 (weight-2 signer, hig
 npm install
 npm run setup   # generates testnet accounts, friendbot-funds, configures multisig
 npm start       # http://localhost:4021
-npm test        # 12/12
+npm test        # 50/50
 npm run demo    # full end-to-end flow against the running server
 ```
 
 Secrets are generated locally into `.env.local` (gitignored, testnet only).
+
+## v2 — organized app, multi-agent fleet, x402 USDC, SDK + MCP
+
+The dashboard is a full app shell like production Sentinel — **Overview**
+(KPIs, settled-volume chart, guided demo checklist with live ticks),
+**Agents** (3 real testnet accounts: Ops / Research / Trading, per-agent
+policies and budget bars), **Policies** (editable; owner-signed
+`manageData` anchors persist edits), **Transactions**, **Approvals**
+(approve co-sign / reject), **Audit Ledger**, **Treasury** (Horizon
+balances/reserves), **Alerts** (blocks + anomaly feed), **Developers**
+(API, SDK, MCP, x402), **Settings** (fleet persistence, API keys —
+hashes anchored on-chain, `/api/sdk/pay` requires a valid key).
+
+**Real x402 in Circle testnet USDC** (`GET /api/x402/weather` → 402 +
+`PAYMENT-REQUIRED`; `POST /api/x402/agent/weather` policy-gated purchase;
+`POST /api/x402/weather` with `PAYMENT-SIGNATURE` → verify/settle +
+`PAYMENT-RESPONSE`). Settlement is canonical x402 v2 *exact* via Coinbase's testnet
+facilitator (Soroban SAC transfer auth, fee sponsored), with classic
+self-settlement as fallback — both verified live on testnet; see
+`docs/x402.md` for evidence txs. Testnet USDC is obtained by swapping
+friendbot XLM on the testnet DEX, so **no Circle faucet captcha and no
+real funds** are involved. Verified settled 0.01 USDC:
+classic [`8d3ed842…`](https://stellar.expert/explorer/testnet/tx/8d3ed84295b1551baafea404655b0b410d04855791796bb7c832dbaa0cf69dfa),
+facilitator [`0088a9d6…`](https://stellar.expert/explorer/testnet/tx/0088a9d6921fde6da11c55d07f869b80f7c4f62ffa1dcf437da9452b2dfa4e6a).
+
+**Agent SDK + MCP:** `sdk/` (`SentinelClient`: checkBudget,
+payWithinPolicy, buyWeather, freeze/unfreeze, audit verify) and `mcp/`
+(stdio MCP server: `sentinel_state`, `check_budget`, `pay_within_policy`,
+`buy_weather`, `freeze`, `unfreeze`, `audit_verify`). See
+`docs/sdk-mcp.md`.
 
 ## Persistent state (production deployment)
 
@@ -89,10 +126,11 @@ same agent address, payment history, audit log, pending approvals and
 kill-switch state — with **no database or KV store**. Stellar testnet
 itself is the durable store:
 
-1. **Fleet identity** — a fixed testnet fleet (owner / agent / vendor /
-   rogue) is seeded as Vercel environment variables (`OWNER_SECRET`,
-   `AGENT_SECRET`, `VENDOR_SECRET`, `ROGUE_SECRET` as Sensitive vars, plus
-   `*_PUBLIC`). Every instance derives the same accounts. The server
+1. **Fleet identity** — a fixed testnet fleet (owner / ops / research /
+   trading agents / vendor / rogue) is seeded as Vercel environment
+   variables (`OWNER_SECRET`, `AGENT_SECRET`, `RESEARCH_SECRET`,
+   `TRADING_SECRET`, `VENDOR_SECRET`, `ROGUE_SECRET` as Sensitive vars,
+   plus `*_PUBLIC`). Every instance derives the same accounts. The server
    self-heals the fleet on boot (friendbot-funds missing accounts,
    configures the multisig if absent).
 2. **Settled history** — reconstructed from Horizon: payment operations on
@@ -127,10 +165,10 @@ instead, as the production deployment does.
 
 ## Honest limitations
 
-- **x402-style, not full x402.** The HTTP 402 flow mirrors x402; settlement is a
-  real Stellar testnet XLM payment. Full x402 on Stellar settles SEP-41 USDC
-  via a facilitator (e.g. OpenZeppelin Channels) and needs testnet USDC from
-  Circle's captcha faucet — roadmap, not claimed here.
+- **x402 facilitator is Coinbase's testnet facilitator** (fee-sponsored,
+  testnet only). Mainnet would need a mainnet facilitator/API key and
+  real-funds review. Classic self-settlement remains as fallback. The
+  original XLM weather flow remains as the simple demo path.
 - **Approval is policy-enforced + co-signed, not threshold-enforced.** Med
   threshold is 1 so small payments auto-settle; the owner co-signature on
   approvals is cryptographically required for that transaction (owner-sourced
@@ -150,7 +188,7 @@ instead, as the production deployment does.
 
 ## Roadmap
 
-Full x402 USDC settlement via facilitator → Soroban smart-account policy
+Soroban smart-account policy
 signer → MPP sessions → Sentinel SaaS per-agent pricing on Stellar.
 
 MIT © 2026 Nwafor Obinna Balor

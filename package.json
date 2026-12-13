@@ -2,7 +2,7 @@
   "dependencies": {
     "@stellar/stellar-sdk": "^13.3.0"
   },
-  "description": "Agents got wallets. Who sets the limits? Policy controls for AI agents paying on Stellar.",
+  "description": "Agents got wallets. Who sets the limits? Multi-agent policy controls, x402 USDC, SDK + MCP for AI agents paying on Stellar testnet.",
   "engines": {
     "node": "24.x"
   },
@@ -12,8 +12,9 @@
     "demo": "node scripts/demo.js",
     "setup": "node scripts/setup.js",
     "start": "node src/server.js",
-    "test": "node --test"
+    "test": "node --test",
+    "mcp": "node mcp/server.js"
   },
   "type": "module",
-  "version": "1.0.0"
+  "version": "2.0.0"
 }
