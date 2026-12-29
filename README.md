@@ -1,5 +1,9 @@
 # Sentinel for Stellar
 
+**Policy layer for agent wallets: limits, allowlists, human approval, on-chain kill switch.**
+Status: working Stellar testnet demo, submitted to Stellar Hacks. Main Sentinel product is in MVP/funding stage, not claimed as production finance infrastructure.
+Maintainer: [Nwafor Obinna Balor](https://github.com/Balor44) · Site: https://obinna-nwafor.vercel.app · X: [@0x_ObinnaNwafor](https://x.com/0x_ObinnaNwafor)
+
 **Agents got wallets. Who sets the limits?**
 
 AI agents can now pay for APIs on Stellar (x402 / MPP). Sentinel is the policy
